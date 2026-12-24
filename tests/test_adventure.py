@@ -1,6 +1,6 @@
-"""The promises the game makes. No AI and no network."""
+"""The promises the adventure makes. No AI and no network."""
 import itertools, os, pathlib, sys, tempfile
-os.environ["STORY_DB"] = os.path.join(tempfile.mkdtemp(), "test.db")
+os.environ.setdefault("STORY_DB", os.path.join(tempfile.mkdtemp(), "test.db"))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import pytest
 import core as C, rules as R

@@ -1,4 +1,7 @@
-"""Plays a story through the real MCP server with a chat model standing in for ChatGPT (gpt-*) or Gemini (gemini-*)."""
+"""Runs a conversation through either MCP server with a chat model standing in for ChatGPT (gpt-*) or Gemini (gemini-*).
+
+python tools/host_sim.py http://127.0.0.1:8000/mcp '["first message", "second message"]' gpt-6.1-terra
+"""
 import asyncio, json, sys, time, httpx, mana_router
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
@@ -24,7 +27,7 @@ async def main():
         t=time.time(); x=await s.call_tool(name,a); txt=x.content[0].text; 
         try: q=json.loads(txt)
         except Exception: q={}
-        sid=sid or q.get("story_id"); LOG.append({"tool":name,"args":a,"result":txt,"error":bool(x.isError)})
+        sid=sid or q.get("story_id") or q.get("book_id"); LOG.append({"tool":name,"args":a,"result":txt,"error":bool(x.isError)})
         print(f"   [{name}] in={len(json.dumps(a,ensure_ascii=False))} out={len(txt)}", "REFUSED "+txt[:700] if x.isError else ("waiting=%s"%q.get("waiting_for_player") if "beats" in q else ""),{k:v for k,v in a.items() if k in("action","let_character_decide","next_weight")} if name!="create_story" else "",flush=True); return txt
       for u in USER:
         t0=time.time(); print("\n######## USER:",u); msgs.append({"role":"user","parts":[{"text":u}]} if gem else {"role":"user","content":u})

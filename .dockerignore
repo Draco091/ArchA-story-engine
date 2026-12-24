@@ -4,6 +4,7 @@
 *.db-*
 app
 docs
+examples
 tests
 tools
 brain.py
