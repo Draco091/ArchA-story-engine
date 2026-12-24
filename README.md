@@ -1,69 +1,52 @@
 # Story Engine
 
-A solo fantasy adventure with an AI dungeon master. You roll a hero and make the big decisions. Everyone else has plans, secrets and memories of their own, and acts only on what they know. The server rolls the dice, so the AI cannot fudge them.
+A solo tabletop fantasy adventure with an AI game master. Make a hero, explore a world that grows as you play, and leave the dice to the server.
 
-<p><img src="app/art/dm-2.webp" width="180" alt="Hooded dungeon master dropping dice"> <img src="app/art/rogue-2.webp" width="120" alt="Rogue"> <img src="app/art/wizard-2.webp" width="120" alt="Wizard"></p>
+<p><img src="app/art/dm-2.webp" width="180" alt="A hooded game master drops dice onto the table"> <img src="app/art/rogue-2.webp" width="120" alt="Woodcut illustration of a rogue"> <img src="app/art/wizard-2.webp" width="120" alt="Woodcut illustration of a wizard"></p>
 
-It runs in two places:
+## At the table
 
-- **ChatGPT, Gemini and other MCP clients.** The chat's own model is the dungeon master, on the player's account. This server calls no AI and needs no API key.
-- **An app inside [Mana](https://www.mana.space).** There, `brain.py` calls the models on the owner's credits.
+Pick an adventure hook or bring your own. Roll ability scores, choose how dangerous the game should be, and answer three questions about your hero. The answers become part of the world, not just a character sheet. You make the big decisions; other characters follow their own plans and remember how you treated them.
 
-## Run the server
+## How a turn works
+
+1. **Prepare.** The server rolls the check and assembles a brief for each character from the facts they know.
+2. **Resolve.** The model proposes what happens. The server checks the result against the roll and checks proposed changes against the story record.
+3. **Commit.** The server saves what happened, who witnessed it, and what they learned. The scene returned to the player is limited to the hero's perspective.
+
+The distinction is simple: **the model tells the story; the server owns the state.** A fact and a character's belief about it are separate. If a ferrywoman moves away, someone who never heard the news can still look for her at the old pier. The game master sees hidden information so it can run the world; the checks catch structured conflicts and some leaks, not every subtle contradiction.
+
+## Run locally
+
+Requires Python 3.11. From the repository root:
 
 ```bash
 python3.11 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python server.py
 ```
 
-Connect an MCP client to `http://127.0.0.1:8000/mcp` (Streamable HTTP, no sign-in) and say "let's start a new adventure". There is also a `Dockerfile`, not yet built or tested:
+In another terminal, run `curl -fsS http://127.0.0.1:8000/healthz`. The server responds with `{"ok":true}`. Connect a local MCP client to `http://127.0.0.1:8000/mcp` using Streamable HTTP and ask to start a new adventure. The client supplies the model; the server makes no model calls and needs no API key in MCP mode. This local endpoint has no sign-in and is not intended as a public deployment.
+
+Run the offline tests with:
 
 ```bash
-docker build -t story-engine .
-docker run -p 8000:8000 -v stories:/data story-engine
+.venv/bin/python -m pip install pytest
+.venv/bin/python -m pytest -q
 ```
 
-| Variable | Meaning |
+## In this repository
+
+| Path | Responsibility |
 |---|---|
-| `STORY_DB` | SQLite file. Needs a persistent disk; run one instance. |
-| `KEEP_DAYS` | Stories untouched this long are deleted (default 90). |
-| `DAILY_WRITES` | Scenes and new stories per day across all players (default 5000), against abuse. |
-| `OPENAI_CHALLENGE` | Token served at `/.well-known/openai-apps-challenge` for domain verification. |
-| `OWNER_UID`, `PUBLIC_URL`, `DAILY_TURN_LIMIT` | Only for the Mana app. Leave unset in production; `/app/*` then does not exist. |
+| [`core.py`](core.py) | Story graph, per-character retrieval, turn validation, and SQLite persistence |
+| [`rules.py`](rules.py) · [`table.py`](table.py) | Dice, character creation, combat, and session zero |
+| [`server.py`](server.py) | MCP tool definitions and game-master instructions |
+| [`app/`](app/) · [`brain.py`](brain.py) | Mana interface and its model orchestration, separate from the standalone MCP server |
+| [`tests/`](tests/) | Dice consistency, knowledge boundaries, character continuity, and death modes |
 
-## Run the tests
+See the [design notes](docs/design.md) for the mechanics and the [publishing notes](docs/publishing.md) for platform requirements. A [Dockerfile](Dockerfile) is included but has not been verified. The illustrated interface runs inside Mana, not as a standalone website. The MCP flow was tested with GPT and Gemini models in a harness, not in the ChatGPT or Gemini apps themselves. Multiplayer is not implemented.
 
-```bash
-.venv/bin/pip install pytest
-.venv/bin/python -m pytest
-```
+## Rules attribution
 
-They need no AI and no network.
-
-## What is where
-
-| Path | What it does |
-|---|---|
-| `rules.py` | Dice, classes, checks, fights, death saves, markets, levels |
-| `table.py` | The opening conversation: adventure hooks, class pitches, trinkets |
-| `core.py` | The story graph, who knows what, consistency checks, saves (SQLite) |
-| `server.py` | The MCP tools and the instructions for the dungeon master |
-| `brain.py` | Model calls, for the Mana app only |
-| `app/` | The Mana app's interface and art. `app.jsx` runs inside Mana, not on its own |
-| `tests/` | Checks of the promises above |
-| `tools/mana_app.py` | Copies the app between Mana and this repo |
-| `tools/host_sim.py` | Plays through the server with a GPT or Gemini model as the chat. Needs Mana |
-| `docs/` | [How it works](docs/design.md) and [publishing](docs/publishing.md) |
-
-## Next
-
-Multiplayer: friends join by link in the app, or play from their own ChatGPT or Gemini chat.
-
-## Licence
-
-No licence has been chosen for this code yet.
-
-The rules are based on the SRD: This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode. The material was modified: simplified for one player and one roll per scene.
-
-Put this statement on the public website or terms page too. The listing may say "compatible with fifth edition". It must not use the names Dungeons & Dragons or D&D, their logos, or published worlds and characters.
+This work includes material from the [System Reference Document 5.2.1](https://www.dndbeyond.com/srd) by Wizards of the Coast LLC, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode). The material was modified for solo play and simplified scene resolution. No separate licence has been selected for the project's code.
