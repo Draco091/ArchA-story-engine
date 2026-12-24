@@ -1,0 +1,9 @@
+.git
+.venv
+*.db
+*.db-*
+app
+docs
+tests
+tools
+brain.py

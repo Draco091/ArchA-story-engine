@@ -1,0 +1,8 @@
+# saves and secrets
+*.db
+*.db-*
+.env*
+
+.venv/
+__pycache__/
+.pytest_cache/
