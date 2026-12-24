@@ -1,45 +1,54 @@
 # How Story Engine works
 
-Copied from the design notes in Mana by `tools/mana_app.py pull`. Edit them there.
+## The idea
 
-## Dice nobody can fudge
-Every die comes from an HMAC of the story's secret `seed` and the turn number. Asking twice gives the same roll, and taking back a move does not buy a new one. `prepare_turn` stays read-only because of this. The check is signed into `turn_code`; `play_turn` recomputes the roll and refuses a scene whose `outcome` differs. HP, XP, damage and points are written only by `rules.settle`. Never send `seed` to a client. Hero scores are signed too (`hero_code`).
+Most continuity mistakes are not about eye colour. They are a character reacting to something they were never told, or forgiving someone for a thing the reader knows they have not heard about. So the unit of the record is not the character sheet but the fact, and every fact says who knows it.
 
-## A scene in a chat
-1. `prepare_turn`: the DM names the check, difficulty, edge, power or target (an offered option carries its own). It returns the roll plus the brief: each character's profile and only the facts they know, hidden threads, hero, foes.
-2. The model decides for each character, resolves the scene and calls `play_turn`, which also takes foes_appear, fight_ends, companions, market, deaths, hurt, rest, milestone, items and gold.
-3. The server refuses decisions based on facts the character lacks, secrets told without being learned, and results that contradict the dice.
-4. It returns only what the hero perceived, with dice line, changes and status.
-New adventure: `session_zero` (the DM runs it as a conversation, one question per message), `roll_hero`, `plan_story`, `create_story`. Level ups: `level_up`.
+```
+fact     Tomas sold the ferry to pay for the clinic
+about    Tomas, linked to Adela
+true     yes
+known    Tomas: before the book
+         Adela: before the book
+         Ines:  scene 9, found the receipt
+```
 
-## People (never contradictory, more alive over time)
-- **The record:** a lasting trait of a person is an ordinary fact with an aspect `a` (looks, age, origin, home, work, family, past, habit, likes, skill, belief). One age, origin, home and work each; age, origin and past never change. `clash()` refuses a fact that breaks this; a real change sets `replaces`, which ends the old fact (`holds: false`, `ended`) while people who have not heard still believe it.
-- **Checks:** chat DM: refused with the reason, and similar facts must be compared once (`compared`). Mana: `_tidy` drops them, then `_mend` (a model as continuity editor) rewrites events and facts that disagree with the record before anything is saved; see `st.mended`. After narration, `keep` turns lasting details the narrator invented into facts.
-- **Bonds:** `profiles[w].bond[hero id]`: moments (neutral text, shown to the player) with private feelings and a trust shift (not shown). Keyed by hero id so several heroes could each have their own.
-- **Deepening:** at 1, 2, 4, 6 and 9 shared moments the brief asks for a new side of that person, or one of their own unrevealed facts.
-- **New people:** anyone the hero meets face to face gets a full mind (`_flesh` in Mana, `new_people` and `needs_a_mind` in a chat). Only `seen_by` counts as being there; someone merely talked about stays where they are.
-- **Who acts:** everyone present plus up to 4 absent people, longest idle first (`awake`).
-- The app's People tab is `folk()`: only what the hero knows.
+A belief that is not so is the same record with `true: no`. When something changes, the old fact ends and the new one begins. Whoever was not told keeps believing the old one.
 
-## Death modes (`hero.stakes`, chosen on the start page)
-`story` no death (fall, pay a price, wake; companions safe too), `fate` tokens (default, and all older stories), `mortal` death saves without tokens. Only `fate` earns, shows or sells tokens.
+## Who does what
 
-## Multiplayer (decided 2026-12-24, nothing built)
-The user chose a mix: friends join by link in the app, and each player can also play from their own ChatGPT or Gemini chat. The user wanted the GitHub repo first. Suggested earlier, not confirmed: 2 to 4 players and a time limit per turn. Still open: whether app players and chat players sit in the same game, and which AI resolves a shared turn.
-Already fits: knowledge, seen_by and bonds are per person. Would change: `hero` and `main` become a list, `view()` takes the viewer, actions are collected before a turn resolves, and the app needs access for guests.
+The chat's model reads. It finds the lines where someone acts from a fact, and it talks with the author. The server remembers and compares. It has no model of its own, so its answers do not vary: the same scene against the same record gives the same notes.
 
-## House rules (simplified fifth edition for one player)
-- One roll per scene. A fight turn is up to 3 rounds, stopping when someone falls or the hero is bloodied.
-- Class features and spells share one pool of points and a few effects: extra damage, all foes, ward, advantage, healing, just works.
-- **Dying:** at 0 HP the hero is dying (`st.dying`). `death_save` rolls instantly, no AI: 10+ succeeds, 1 counts as two failures, 20 is up with 1 HP; a standing companion present gives advantage. Three successes set `after: stable` (the next scene wakes them, companions finish the fight or it is lost), three failures `after: dead` (one last scene, then `over`). Undo history is wiped at the fall, so nobody takes back a death.
-- **Tokens of Fate:** start with 1, hold at most 3. Spend at any point while dying, even after the third failure, to stand up with half HP. Sources: every second milestone (milestones at least 4 scenes apart), and special markets.
-- **Markets:** the DM opens them, the server sets stock and price. Special ones at least 6 scenes apart; the brief nudges the DM after 9 quiet scenes, or 6 with no Fate left. Only special ones sell Fate, dearer each time. `buy` takes no scene. Winning fights gives gold.
-- **Companions:** up to 3 story characters, roles guardian, striker, healer, mage. They act by the dice in fights but keep their own mind and can refuse, leave or turn on the hero. Down in a fight, they roll their own saves and can truly die; the DM cannot kill them by decree. XP is shared.
-- Foes scale with level and party size, up to 6 at once. Simulated, full HP, no Fate spent: alone, normal falls about 2%, tough 7 to 24%, deadly 46 to 77%; a fall is fatal a bit under half the time.
-- Every level brings a choice: skill (2, 6, 10), power (3, 5, 7, 9), ability +2 (4, 8). XP table is the official one; a failed check gives half XP.
+1. `prepare_scene` returns the people in the scene with what each one knows and believes, and the facts that split the room.
+2. The model reads the draft against that and calls `check_scene` with every use of a fact, every new detail, and what people learn.
+3. The server returns notes. `knowledge` and `record` notes need a decision from the author. `compare` and `presence` notes are only pointed out.
+4. `save_scene` adds the scene. If the author keeps a line that breaks the record, the record is changed to match.
 
-## Known limits
-- Contradiction checks are strong, not perfect: paraphrased conflicts depend on the continuity model in Mana and on the chat's own model in ChatGPT or Gemini.
-- The chat's model sees the secrets, since it plays everyone. The checks catch plain leaks by shared words, not paraphrase.
-- Each scene adds about 4,000 to 9,000 tokens to the chat. `get_story` with the story id continues in a fresh chat.
-- Not tested inside ChatGPT or Gemini themselves.
+## Depth
+
+A character starts with six open sides: wants, needs, contradiction, fears, a line they would not cross, and voice. The questions come from what is missing in the book, in order of how much they usually give a scene: someone who has gone through several scenes unchanged, an empty side, a person who is wrong about nothing, a person with no secret, a relationship that only runs one way, no past that still acts on them.
+
+They are questions, not requirements. Nothing is refused for being unanswered.
+
+## Time
+
+Facts, knowledge, relationships and changes all carry a scene number, so the book can be read as it stood after any scene. Scenes are numbered in the order they are saved. Use `at_scene` to check a flashback, or a rewrite of an early chapter, against what was known then.
+
+## Limits
+
+- The server checks what the model reports. A subtle reference the model does not notice is not caught.
+- Contradictions are found reliably for age, origin, home and work. Other details are compared by shared words and offered as a question.
+- Scenes cannot be reordered or replaced yet, only added and taken back.
+- Someone added later does not automatically know what was common knowledge before they arrived.
+
+## The adventure
+
+The game uses the same graph with one person at the centre.
+
+- **Dice.** Every roll comes from an HMAC of the story's secret seed and the turn number. Asking twice gives the same roll, and undoing a move does not buy a new one. `play_turn` recomputes it and refuses a scene that does not match. Hit points, damage and experience are written only by the server.
+- **A turn.** `prepare_turn` rolls and returns a brief in which each character has only their own knowledge. The model decides for each of them and calls `play_turn`. The server refuses decisions based on facts a character lacks, and returns only what the hero perceived.
+- **People.** Anyone the hero meets face to face gets wants, a plan and a past. They keep the moments they shared with the hero, and show another side of themselves as those add up.
+- **Death.** Chosen at the start: no death, death with tokens that can buy a life back, or three failed saves and it is over.
+- **Rules.** Simplified fifth edition: one main roll per scene, up to three rounds in a fight turn, companions with their own minds.
+
+The model that runs the game sees every secret, because it plays everyone. The checks catch plain leaks, not every paraphrase. Games untouched for 90 days are deleted; books are not.

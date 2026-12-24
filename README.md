@@ -1,24 +1,38 @@
 # Story Engine
 
-A solo tabletop fantasy adventure with an AI game master. Make a hero, explore a world that grows as you play, and leave the dice to the server.
+An editor's memory for fiction writers. It keeps track of what every character knows, gets wrong, hides, and thinks of the others, and holds each new scene up against it.
 
-<p><img src="app/art/dm-2.webp" width="180" alt="A hooded game master drops dice onto the table"> <img src="app/art/rogue-2.webp" width="120" alt="Woodcut illustration of a rogue"> <img src="app/art/wizard-2.webp" width="120" alt="Woodcut illustration of a wizard"></p>
+It runs as a tool inside an AI chat. You write; the chat reads your draft and talks it through with you; Story Engine remembers the book and finds the places where it disagrees with itself.
 
-## At the table
+## What that looks like
 
-Pick an adventure hook or bring your own. Roll ability scores, choose how dangerous the game should be, and answer three questions about your hero. The answers become part of the world, not just a character sheet. You make the big decisions; other characters follow their own plans and remember how you treated them.
+In this book Tomas sold the family ferry to pay for his mother's treatment. She made him promise not to tell his sister Ines, who thinks he gambled it away. Then the author writes this:
 
-## How a turn works
+> Ines put the keys down harder than she meant to. "You could have sold anything else. After the clinic, after all of that, you sell the one thing Father left?" At thirty-five she still could not say his name in this kitchen.
 
-1. **Prepare.** The server rolls the check and assembles a brief for each character from the facts they know.
-2. **Resolve.** The model proposes what happens. The server checks the result against the roll and checks proposed changes against the story record.
-3. **Commit.** The server saves what happened, who witnessed it, and what they learned. The scene returned to the player is limited to the hero's perspective.
+The check points out:
 
-The distinction is simple: **the model tells the story; the server owns the state.** A fact and a character's belief about it are separate. If a ferrywoman moves away, someone who never heard the news can still look for her at the old pier. The game master sees hidden information so it can run the world; the checks catch structured conflicts and some leaks, not every subtle contradiction.
+> **Ines does not know this yet:** The ferry money paid for Adela's treatment at the clinic. Known so far by Tomas, Adela. The line: "After the clinic, after all of that"
+>
+> **Ines's age is already settled** by "Ines is thirty-eight years old."
+>
+> **Nobody learns anything, changes their mind or sees someone differently here.** What is different for Ines when the scene ends?
 
-## Run locally
+Run it yourself, without any AI: `python examples/ferry_house.py`.
 
-Requires Python 3.11. From the repository root:
+## What it does for a character
+
+- **Knowledge has an owner.** Every fact records who knows it, how they found out, and in which scene. Beliefs can be false, and people go on believing something that has stopped being true until they hear otherwise.
+- **Relationships have two sides.** What Ines thinks of Tomas is stored apart from what he thinks of her, along with what changed it.
+- **People change on the record.** You can ask who someone was after scene 3, or check a flashback against what was known back then.
+- **Gaps become questions.** What does she need that she would deny needing? What is he wrong about, and who could tell him? He has been in three scenes and nothing has changed in him: what have they cost? The chat asks these one at a time, about your scene.
+- **You can interview them.** A character answers in their own voice, from what they know, and stays evasive about what they hide.
+
+The author has the last word. A slip may be the best idea in the scene, so notes never rewrite anything. If you keep the line, the record follows the draft. The server stores facts and short scene summaries, never your prose.
+
+## Run it
+
+Requires Python 3.11.
 
 ```bash
 python3.11 -m venv .venv
@@ -26,27 +40,40 @@ python3.11 -m venv .venv
 .venv/bin/python server.py
 ```
 
-In another terminal, run `curl -fsS http://127.0.0.1:8000/healthz`. The server responds with `{"ok":true}`. Connect a local MCP client to `http://127.0.0.1:8000/mcp` using Streamable HTTP and ask to start a new adventure. The client supplies the model; the server makes no model calls and needs no API key in MCP mode. This local endpoint has no sign-in and is not intended as a public deployment.
-
-Run the offline tests with:
+Connect an MCP client to `http://127.0.0.1:8000/mcp` (Streamable HTTP) and tell it about your book. The client brings the model; this server calls none and needs no API key. There is no sign-in: whoever has a book's id can open it, so keep the server local or put your own access control in front.
 
 ```bash
 .venv/bin/python -m pip install pytest
 .venv/bin/python -m pytest -q
 ```
 
+## The adventure
+
+<img src="app/art/dm-2.webp" width="150" align="right" alt="Woodcut of a hooded game master dropping dice">
+
+The engine began as a solo tabletop adventure, and that is still here. The same knowledge graph runs a world you can walk into: characters act on their own plans, know only what they have seen, and remember how you treated them. The server rolls the dice, so the storyteller cannot fudge them.
+
+`python adventure_server.py` starts it. There is also an illustrated interface in [`app/`](app/), which runs inside [Mana](https://www.mana.space).
+
 ## In this repository
 
-| Path | Responsibility |
+| Path | What it does |
 |---|---|
-| [`core.py`](core.py) | Story graph, per-character retrieval, turn validation, and SQLite persistence |
-| [`rules.py`](rules.py) · [`table.py`](table.py) | Dice, character creation, combat, and session zero |
-| [`server.py`](server.py) | MCP tool definitions and game-master instructions |
-| [`app/`](app/) · [`brain.py`](brain.py) | Mana interface and its model orchestration, separate from the standalone MCP server |
-| [`tests/`](tests/) | Dice consistency, knowledge boundaries, character continuity, and death modes |
+| [`writing.py`](writing.py) | The book: scenes, relationships, time, checks, questions |
+| [`server.py`](server.py) | The author's tools, and how the chat should behave as an editor |
+| [`core.py`](core.py) | The knowledge graph both sides share, and the adventure's turns |
+| [`adventure_server.py`](adventure_server.py), [`rules.py`](rules.py), [`table.py`](table.py) | The adventure: tools, dice and combat, opening conversation |
+| [`app/`](app/), [`brain.py`](brain.py) | The adventure's interface in Mana and its model calls |
+| [`tests/`](tests/), [`examples/`](examples/) | Offline tests and the worked example |
 
-See the [design notes](docs/design.md) for the mechanics and the [publishing notes](docs/publishing.md) for platform requirements. A [Dockerfile](Dockerfile) is included but has not been verified. The illustrated interface runs inside Mana, not as a standalone website. The MCP flow was tested with GPT and Gemini models in a harness, not in the ChatGPT or Gemini apps themselves. Multiplayer is not implemented.
+[How it works](docs/design.md) covers the design and its limits.
+
+## Status
+
+Tested in scripted conversations with GPT and Gemini models, in English and Persian, over the real MCP connection. Not yet tested inside the ChatGPT or Gemini apps. The checks compare what the model finds in a draft with the record, so a reference the model misses is not caught. The Dockerfile has not been built.
+
+No licence has been chosen for the code yet.
 
 ## Rules attribution
 
-This work includes material from the [System Reference Document 5.2.1](https://www.dndbeyond.com/srd) by Wizards of the Coast LLC, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode). The material was modified for solo play and simplified scene resolution. No separate licence has been selected for the project's code.
+The adventure includes material from the [System Reference Document 5.2.1](https://www.dndbeyond.com/srd) by Wizards of the Coast LLC, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode). The material was modified for solo play and simplified scene resolution.
